@@ -35,15 +35,24 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The seed script populates a
 3. Sign in as Morgan and send a counterproposal. As Anna, send a revised quote.
 4. As Morgan, accept the revised quote and open the order. The request page keeps both quote versions and the counterproposal.
 
-Anna's **Reports** page runs queries 1–5 directly from `sql.txt`. Select a month in **This Month's Flooring Sales**. Accepting another quote during that month adds a sale. If Riley accepts a quote, Riley leaves **Window Shoppers**. If Sam submits a first request, Sam leaves **Registered but Inactive Clients**.
+Anna's **Reports** page runs all ten queries directly from `sql.txt`. Select a month in **This Month's Flooring Sales**. Accepting another quote during that month adds a sale. If Riley accepts a quote, Riley leaves **Window Shoppers**. If Sam submits a first request, Sam leaves **Registered but Inactive Clients**.
 
 ## Project split
 
 | Partner | Work |
 | --- | --- |
 | Yahya | Client accounts, flooring catalog, requests and photos, quote history and negotiation, order creation, and reports 1–5 |
-| Ammar | Installation progress and completion, billing and revisions, disputes, test-card payments, and reports 6–10 |
+| Ammar’s review branch | Installation progress and completion, billing and revisions, disputes, test-card payments, and reports 6–10 |
 
 The order details page reads `orders` and `order_material_usage`. Record installed square feet and actual material quantity per accepted quote room. Actual quantity uses the unit saved on `quote_materials`. Each accepted quote keeps its own product name, unit price, coverage, waste, and estimate. Report 5 uses the agreed price from that quote.
 
-Billing tables are in `db/schema.sql`. Each order can have one bill with consecutive versions and a history of events. `bills.created_at` records when the original bill was issued. Save the version ID with each payment and use `payments.paid_at` for payment timing. Extend `sql.txt` with a numbered heading for each new report to put it on the dashboard.
+Billing tables are in `db/schema.sql`. Each order can have one bill with consecutive versions and a history of events. `bills.created_at` records when the original bill was issued. Save the version ID with each payment and use `payments.paid_at` for payment timing. Revisions keep the original bill date for overdue and payment-time reports.
+
+
+## Try installation and billing
+
+1. Sign in as Anna and open **Basement vinyl** from **Orders**. Start the installation and record its completion with the actual material used and the installed square footage.
+2. Issue a bill from the order. Sign in as Jordan and dispute it. Sign in as Anna to reply, then issue a revised bill with a credit reflected in the amount. Sign in as Jordan to pay the current version with the registered test card.
+3. In a fresh demo database, the **Problem Customers** report includes Drew and Taylor. Sign in as `drew@flooring.test` with the demo password and pay **Pantry tile** within seven days after it became overdue. Drew leaves the report and Taylor stays. Run this demo soon after seeding because the bill dates age with the database clock.
+
+The expanded sample data is installed by the seed script on a new database. An existing database keeps its existing sample records.

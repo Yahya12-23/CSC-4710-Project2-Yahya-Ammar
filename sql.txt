@@ -66,3 +66,87 @@ JOIN users u ON u.id = r.client_id
 JOIN quotes q ON q.id = o.quote_id
 WHERE a.area_sqft = (SELECT MAX(area_sqft) FROM installed_area)
 ORDER BY o.id;
+
+-- 6. Most Popular Flooring Materials
+WITH installed AS (
+    SELECT m.product_id, SUM(u.installed_sqft) AS area
+    FROM order_material_usage u
+    JOIN orders o ON o.id = u.order_id AND o.status = 'completed'
+    JOIN quote_materials m ON m.id = u.quote_material_id
+    GROUP BY m.product_id
+)
+SELECT p.name AS Product, p.category AS Category,
+       COALESCE(i.area, 0) AS 'Installed sqft'
+FROM products p
+LEFT JOIN installed i ON i.product_id = p.id
+ORDER BY COALESCE(i.area, 0) DESC, p.name, p.id;
+
+-- 7. Material Cost Analysis
+WITH material_totals AS (
+    SELECT o.id, o.request_id, m.product_id, m.pricing_unit,
+           MAX(m.product_name) AS product,
+           SUM(m.estimated_quantity) AS estimated,
+           SUM(u.actual_quantity) AS actual,
+           SUM((u.actual_quantity - m.estimated_quantity) * m.unit_price) AS added_cost
+    FROM orders o
+    JOIN quote_materials m ON m.quote_id = o.quote_id
+    JOIN order_material_usage u ON u.order_id = o.id AND u.quote_material_id = m.id
+    WHERE o.status = 'completed'
+    GROUP BY o.id, o.request_id, m.product_id, m.pricing_unit
+)
+SELECT CONCAT(c.first_name, ' ', c.last_name) AS Client, r.title AS Project,
+       t.id AS 'Order', t.product AS Product, t.pricing_unit AS Unit,
+       t.estimated AS 'Estimated quantity', t.actual AS 'Actual quantity',
+       ROUND(100 * (t.actual - t.estimated) / t.estimated, 2) AS 'Percent over',
+       ROUND(t.added_cost, 2) AS 'Additional material cost'
+FROM material_totals t
+JOIN requests r ON r.id = t.request_id
+JOIN users c ON c.id = r.client_id
+WHERE t.actual >= t.estimated * 1.10
+ORDER BY t.id, t.product, t.product_id;
+
+-- 8. Overdue Bills
+SELECT CONCAT(c.first_name, ' ', c.last_name) AS Client,
+       b.id AS Bill, b.created_at AS 'Bill date', v.total_due AS 'Amount due',
+       TIMESTAMPDIFF(DAY, b.created_at, CURRENT_TIMESTAMP) AS 'Days outstanding'
+FROM bills b
+JOIN orders o ON o.id = b.order_id
+JOIN requests r ON r.id = o.request_id
+JOIN users c ON c.id = r.client_id
+JOIN bill_versions v ON v.bill_id = b.id
+    AND v.version = (SELECT MAX(latest.version) FROM bill_versions latest WHERE latest.bill_id = b.id)
+WHERE b.status IN ('open', 'disputed')
+    AND CURRENT_TIMESTAMP > DATE_ADD(b.created_at, INTERVAL 7 DAY)
+ORDER BY b.created_at, b.id;
+
+-- 9. Problem Customers
+WITH late_bills AS (
+    SELECT r.client_id, b.id, p.paid_at, b.created_at
+    FROM bills b
+    JOIN orders o ON o.id = b.order_id
+    JOIN requests r ON r.id = o.request_id
+    LEFT JOIN payments p ON p.bill_id = b.id
+    WHERE COALESCE(p.paid_at, CURRENT_TIMESTAMP) > DATE_ADD(b.created_at, INTERVAL 7 DAY)
+)
+SELECT CONCAT(c.first_name, ' ', c.last_name) AS Client,
+       c.email AS Email, COUNT(*) AS 'Overdue bills'
+FROM late_bills l
+JOIN users c ON c.id = l.client_id
+GROUP BY c.id, c.first_name, c.last_name, c.email
+HAVING COUNT(*) >= 2
+    AND SUM(CASE WHEN l.paid_at <= DATE_ADD(l.created_at, INTERVAL 14 DAY) THEN 1 ELSE 0 END) = 0
+ORDER BY COUNT(*) DESC, Client, c.id;
+
+-- 10. Excellent Customers
+SELECT CONCAT(c.first_name, ' ', c.last_name) AS Client, COUNT(*) AS Bills,
+       SUM(p.amount) AS 'Total paid',
+       ROUND(AVG(TIMESTAMPDIFF(SECOND, b.created_at, p.paid_at)) / 3600, 2) AS 'Average payment hours'
+FROM bills b
+JOIN orders o ON o.id = b.order_id
+JOIN requests r ON r.id = o.request_id
+JOIN users c ON c.id = r.client_id
+LEFT JOIN payments p ON p.bill_id = b.id
+GROUP BY c.id, c.first_name, c.last_name
+HAVING COUNT(*) = COUNT(p.id)
+    AND MAX(TIMESTAMPDIFF(SECOND, b.created_at, p.paid_at)) <= 86400
+ORDER BY SUM(p.amount) DESC, Client, c.id;

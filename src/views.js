@@ -342,7 +342,86 @@ export function ordersPage(req, orders) {
     ]), 'There are no installation orders yet.')}`;
 }
 
-export function orderPage(req, order, materials) {
+function installationControls(req, order, materials) {
+  if (req.session.viewer.role !== 'anna' || !['scheduled', 'in_progress'].includes(order.status)) return '';
+  const endpoint = '/orders/' + order.id + '/installation';
+  const today = new Date().toLocaleDateString('sv-SE');
+  return html`<section class="panel stack">
+    <h2>Installation</h2>
+    <form method="post" action="${endpoint}" class="actions">
+      ${token(req)}
+      ${order.status === 'scheduled' && html`<button class="button" name="action" value="start">Start installation</button>`}
+      <button class="secondary button" name="action" value="cancel">Cancel order</button>
+    </form>
+    <details>
+      <summary>Record completion</summary>
+      <form method="post" action="${endpoint}" class="stack">
+        ${token(req)}
+        ${dateField('Actual installation date', 'installDate', today, true)}
+        ${materials.map(item => html`<fieldset class="panel">
+          <legend>${item.room_name} · ${item.product_name}</legend>
+          <div class="form-grid">
+            ${numeric('Installed square feet', 'area_' + item.id, { required: true })}
+            ${numeric('Material used (' + units[item.pricing_unit] + ')', 'quantity_' + item.id, { required: true })}
+          </div>
+        </fieldset>`)}
+        ${noteField('Completion notes', 'notes')}
+        <div><button class="button" name="action" value="complete">Complete installation</button></div>
+      </form>
+    </details>
+  </section>`;
+}
+
+function billForm(req, endpoint, kind, label, { current, amount, note, required = false } = {}) {
+  return html`<form method="post" action="${endpoint}" class="stack">
+    ${token(req)}
+    ${current && html`<input type="hidden" name="versionId" value="${current.id}">`}
+    ${amount !== undefined && numeric('Bill amount ($)', 'totalDue', { value: amount, required: true })}
+    ${note && noteField(note, 'note', '', required)}
+    <div><button class="button" name="action" value="${kind}">${label}</button></div>
+  </form>`;
+}
+
+function billSection(req, order, { bill, versions, events, payment, last4 }) {
+  if (order.status !== 'completed') return '';
+  const anna = req.session.viewer.role === 'anna';
+  const endpoint = '/orders/' + order.id + '/billing';
+  if (!bill) return anna ? html`<section class="panel stack"><h2>Billing</h2>
+    ${billForm(req, endpoint, 'issue', 'Issue bill', { amount: order.total_price, note: 'Bill note' })}
+  </section>` : html`<section class="panel"><h2>Billing</h2><p>A bill has yet to be issued.</p></section>`;
+
+  const current = versions[0];
+  const labels = { issued: 'Issued', disputed: 'Disputed', reply: 'Reply', revised: 'Revised', paid: 'Payment' };
+  return html`<section class="panel stack" id="billing">
+    <h2>Bill #${bill.id}</h2>
+    ${facts([
+      ['Status', { open: 'Open', disputed: 'Disputed', paid: 'Paid' }[bill.status]],
+      ['Latest amount', money(current.total_due)],
+      ...(payment ? [['Amount paid', money(payment.amount)], ['Paid at', payment.paid_at]] : [])
+    ])}
+    ${bill.status !== 'paid' && (anna
+      ? html`<details><summary>Revise bill</summary>
+          ${billForm(req, endpoint, 'revise', 'Send revised bill', { current, amount: current.total_due, note: 'Reason for revision' })}
+        </details>
+        ${bill.status === 'disputed' && billForm(req, endpoint, 'reply', 'Reply to dispute', { current, note: 'Reply', required: true })}`
+      : html`${last4 && billForm(req, endpoint, 'pay', 'Pay with test card ending in ' + last4, { current })}
+        ${bill.status === 'open' && html`<details><summary>Dispute bill</summary>
+          ${billForm(req, endpoint, 'dispute', 'Send dispute', { current, note: 'Dispute reason', required: true })}
+        </details>`}`)}
+    <h2>Bill versions</h2>
+    ${table(['Version', 'Date', 'Amount', 'Note'], versions.map(version => [
+      version.version, version.created_at, money(version.total_due),
+      version.note ? html`<span class="preserve-lines">${version.note}</span>` : '—'
+    ]))}
+    <h2>Billing activity</h2>
+    ${table(['Date', 'From', 'Action', 'Version', 'Note'], events.map(event => [
+      event.created_at, event.actor, labels[event.type], event.version,
+      event.note ? html`<span class="preserve-lines">${event.note}</span>` : '—'
+    ]))}
+  </section>`;
+}
+
+export function orderPage(req, order, materials, billing) {
   return html`${heading('Order #' + order.id, order.title, status(order.status))}
     <div class="stack">
       <section class="panel">
@@ -363,6 +442,8 @@ export function orderPage(req, order, materials) {
           item.installed_sqft === null ? '—' : number(item.installed_sqft) + ' sq ft'
         ]))}
       </section>
+      ${installationControls(req, order, materials)}
+      ${billSection(req, order, billing)}
     </div>`;
 }
 

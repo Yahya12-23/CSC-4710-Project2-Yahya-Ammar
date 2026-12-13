@@ -5,6 +5,7 @@ import session from 'express-session';
 import { auth, requireUser } from './auth.js';
 import { catalog } from './catalog.js';
 import { projects } from './projects.js';
+import { installations } from './installations.js';
 import { reports } from './reports.js';
 import { HttpError } from './validation.js';
 import { messagePage, show } from './views.js';
@@ -65,7 +66,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(auth);
-app.use(requireUser, catalog, projects, reports);
+app.use(requireUser, catalog, projects, installations, reports);
 app.use((req, res) => {
   show(req, res, 'Page not found', messagePage('Page not found', 'That page does not exist.', true), 404);
 });

@@ -19,13 +19,16 @@ const people = [
   ['Riley', 'Chen', 'riley', 'client', '41 Mill Street'],
   ['Casey', 'Patel', 'casey', 'client', '97 Grove Lane'],
   ['Sam', 'Rivera', 'sam', 'client', '21 Maple Court'],
-  ['Alex', 'Reed', 'alex', 'client', '60 Cedar Road']
+  ['Alex', 'Reed', 'alex', 'client', '60 Cedar Road'],
+  ['Drew', 'Bailey', 'drew', 'client', '29 Pine Drive'],
+  ['Taylor', 'Byrne', 'taylor', 'client', '71 Birch Court']
 ];
 
 const now = new Date();
 function timestamp(days, hours = 0) {
   const date = new Date(now.getTime() + days * 86400000 + hours * 3600000);
-  return date.toISOString().slice(0, 19).replace('T', ' ');
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 19).replace('T', ' ');
 }
 const day = days => timestamp(days).slice(0, 10);
 
@@ -60,7 +63,7 @@ async function createRequest(connection, client, product, title, room, area, bud
 }
 
 async function seedOrder(connection, installer, client, product, details) {
-  const { title, room, area, labor, acceptedDays, completed } = details;
+  const { title, room, area, labor, acceptedDays, completed, paid = true, excess = false } = details;
   const estimate = estimateMaterial(area, product, 10);
   const total = roundMoney(labor + estimate.cost);
   const request = await createRequest(connection, client, product, title, room, area, Math.ceil(total + 100), acceptedDays, true);
@@ -85,25 +88,32 @@ async function seedOrder(connection, installer, client, product, details) {
   if (completed) {
     await connection.execute(
       'INSERT INTO order_material_usage (order_id, quote_id, quote_material_id, installed_sqft, actual_quantity) VALUES (?, ?, ?, ?, ?)',
-      [order.insertId, quote.insertId, material.insertId, area, estimate.quantity]
+      [order.insertId, quote.insertId, material.insertId, area, excess ? Math.ceil(estimate.quantity * 1.15) : estimate.quantity]
     );
+    const billDate = timestamp(acceptedDays + 3);
     const [bill] = await connection.execute(
-      'INSERT INTO bills (order_id, status, created_at) VALUES (?, \'paid\', ?)',
-      [order.insertId, timestamp(acceptedDays + 3)]
+      'INSERT INTO bills (order_id, status, created_at) VALUES (?, ?, ?)',
+      [order.insertId, paid ? 'paid' : 'open', billDate]
     );
     const [billVersion] = await connection.execute(
       'INSERT INTO bill_versions (bill_id, version, total_due, created_at) VALUES (?, 1, ?, ?)',
-      [bill.insertId, total, timestamp(acceptedDays + 3)]
+      [bill.insertId, total, billDate]
     );
     await connection.execute(
-      'INSERT INTO payments (bill_id, bill_version_id, amount, paid_at) VALUES (?, ?, ?, ?)',
-      [bill.insertId, billVersion.insertId, total, timestamp(acceptedDays + 3, 2)]
+      "INSERT INTO bill_events (bill_id, bill_version_id, actor_id, type, created_at) VALUES (?, ?, ?, 'issued', ?)",
+      [bill.insertId, billVersion.insertId, installer.id, billDate]
     );
-    await connection.execute(
-      'INSERT INTO bill_events (bill_id, bill_version_id, actor_id, type, created_at) VALUES (?, ?, ?, \'issued\', ?), (?, ?, ?, \'paid\', ?)',
-      [bill.insertId, billVersion.insertId, installer.id, timestamp(acceptedDays + 3),
-        bill.insertId, billVersion.insertId, client.id, timestamp(acceptedDays + 3, 2)]
-    );
+    if (paid) {
+      const paidAt = timestamp(acceptedDays + 3, 2);
+      await connection.execute(
+        'INSERT INTO payments (bill_id, bill_version_id, amount, paid_at) VALUES (?, ?, ?, ?)',
+        [bill.insertId, billVersion.insertId, total, paidAt]
+      );
+      await connection.execute(
+        "INSERT INTO bill_events (bill_id, bill_version_id, actor_id, type, created_at) VALUES (?, ?, ?, 'paid', ?)",
+        [bill.insertId, billVersion.insertId, client.id, paidAt]
+      );
+    }
   }
 }
 
@@ -115,13 +125,13 @@ try {
     const passwordHash = await hashPassword('FlooringDemo2026!');
     const users = [];
     for (const [index, person] of people.entries()) users.push(await createUser(connection, person, passwordHash, index));
-    const [anna, morgan, jordan, riley, casey] = users;
+    const [anna, morgan, jordan, riley, casey, , , drew, taylor] = users;
     const products = [];
     for (const product of sampleProducts) products.push(await createProduct(connection, product));
     const [oak, vinyl, porcelain, ceramic, laminate, carpet] = products;
 
     await seedOrder(connection, anna, morgan, oak, {
-      title: 'Living and dining room', room: 'Main floor', area: 460, labor: 1260, acceptedDays: -16, completed: true
+      title: 'Living and dining room', room: 'Main floor', area: 460, labor: 1260, acceptedDays: -16, completed: true, excess: true
     });
     await seedOrder(connection, anna, jordan, carpet, {
       title: 'Upstairs carpet', room: 'Second floor', area: 570, labor: 830, acceptedDays: -10, completed: true
@@ -132,6 +142,18 @@ try {
     await seedOrder(connection, anna, jordan, vinyl, {
       title: 'Basement vinyl', room: 'Basement', area: 720, labor: 1550, acceptedDays: 0, completed: false
     });
+
+    for (const [client, firstTitle, secondTitle] of [
+      [drew, 'Den flooring', 'Pantry tile'],
+      [taylor, 'Mudroom flooring', 'Bathroom tile']
+    ]) {
+      await seedOrder(connection, anna, client, laminate, {
+        title: firstTitle, room: 'Main floor', area: 200, labor: 450, acceptedDays: -25, completed: true, paid: false
+      });
+      await seedOrder(connection, anna, client, porcelain, {
+        title: secondTitle, room: 'Tile floor', area: 45, labor: 280, acceptedDays: -13, completed: true, paid: false
+      });
+    }
 
     await createRequest(connection, morgan, porcelain, 'Guest bathroom update', 'Guest bathroom', 80, 1500, 6);
     await createRequest(connection, riley, vinyl, 'Basement flooring', 'Basement', 385, 4200, 7);
