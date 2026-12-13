@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAnna, requireClient } from './auth.js';
 import { db, transaction } from './db.js';
 import { dateRange, decimal, HttpError, id, invalid, roundMoney, textField } from './validation.js';
-import { orderPage, ordersPage, projectsPage, quoteForm, requestForm, requestPage, show } from './views.js';
+import { ordersPage, projectsPage, quoteForm, requestForm, requestPage, show } from './views.js';
 
 export const projects = Router();
 
@@ -333,16 +333,20 @@ projects.get('/orders', async (req, res) => {
   show(req, res, 'Orders', ordersPage(req, orders));
 });
 
-projects.get('/orders/:id', async (req, res) => {
-  const [orders] = await db.execute(ordersQuery + ' WHERE o.id = ?', [id(req.params.id)]);
+export async function findOrder(connection, viewer, orderId, lock = false) {
+  const [orders] = await connection.execute(ordersQuery + ' WHERE o.id = ?' + (lock ? ' FOR UPDATE' : ''), [orderId]);
   const order = orders[0];
-  checkOwner(req.session.viewer, order);
-  const [materials] = await db.execute(
+  checkOwner(viewer, order);
+  return order;
+}
+
+export async function orderMaterials(connection, order) {
+  const [materials] = await connection.execute(
     'SELECT m.*, room.name AS room_name, um.installed_sqft, um.actual_quantity '
     + 'FROM quote_materials m JOIN request_rooms room ON room.id = m.room_id '
     + 'LEFT JOIN order_material_usage um ON um.quote_material_id = m.id AND um.order_id = ? '
     + 'WHERE m.quote_id = ? ORDER BY m.room_id',
     [order.id, order.quote_id]
   );
-  show(req, res, 'Order #' + order.id, orderPage(req, order, materials));
-});
+  return materials;
+}
