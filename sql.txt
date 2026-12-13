@@ -1,0 +1,68 @@
+-- 1. Best Customers
+WITH customer_totals AS (
+    SELECT u.id, CONCAT(u.first_name, ' ', u.last_name) AS customer,
+           COUNT(*) AS completed_projects, SUM(p.amount) AS total_paid
+    FROM users u
+    JOIN requests r ON r.client_id = u.id
+    JOIN orders o ON o.request_id = r.id AND o.status = 'completed'
+    JOIN bills b ON b.order_id = o.id AND b.status = 'paid'
+    JOIN payments p ON p.bill_id = b.id
+    GROUP BY u.id, u.first_name, u.last_name
+)
+SELECT customer AS Client, completed_projects AS Projects, total_paid AS 'Total paid'
+FROM customer_totals
+WHERE total_paid = (SELECT MAX(total_paid) FROM customer_totals)
+ORDER BY customer, id;
+
+-- 2. Window Shoppers
+SELECT CONCAT(u.first_name, ' ', u.last_name) AS Client, u.email AS Email,
+       COUNT(*) AS Requests
+FROM users u
+JOIN requests r ON r.client_id = u.id
+WHERE u.role = 'client' AND NOT EXISTS (
+    SELECT 1 FROM requests accepted
+    JOIN orders o ON o.request_id = accepted.id
+    WHERE accepted.client_id = u.id
+)
+GROUP BY u.id, u.first_name, u.last_name, u.email
+HAVING COUNT(*) >= 3
+ORDER BY Requests DESC, Client, u.id;
+
+-- 3. This Month's Flooring Sales
+SELECT CONCAT(u.first_name, ' ', u.last_name) AS Client, r.title AS Project,
+       DATE(o.accepted_at) AS 'Accepted date', q.total_price AS 'Quoted amount',
+       q.installation_start AS 'Installation starts', q.installation_end AS 'Installation ends'
+FROM orders o
+JOIN requests r ON r.id = o.request_id
+JOIN users u ON u.id = r.client_id
+JOIN quotes q ON q.id = o.quote_id
+WHERE o.accepted_at >= ? AND o.accepted_at < DATE_ADD(?, INTERVAL 1 MONTH)
+ORDER BY o.accepted_at, o.id;
+
+-- 4. Registered but Inactive Clients
+SELECT CONCAT(u.first_name, ' ', u.last_name) AS Client, u.email AS Email,
+       DATE(u.created_at) AS 'Registered date'
+FROM users u
+WHERE u.role = 'client' AND NOT EXISTS (
+    SELECT 1 FROM requests r WHERE r.client_id = u.id
+)
+ORDER BY u.created_at, u.id;
+
+-- 5. Largest Flooring Project
+WITH installed_area AS (
+    SELECT o.id, SUM(m.installed_sqft) AS area_sqft
+    FROM orders o
+    JOIN order_material_usage m ON m.order_id = o.id
+    WHERE o.status = 'completed'
+    GROUP BY o.id
+)
+SELECT CONCAT(u.first_name, ' ', u.last_name) AS Client, r.title AS Project,
+       o.id AS 'Order', a.area_sqft AS 'Installed sqft',
+       DATE(o.completed_at) AS 'Completion date', q.total_price AS 'Agreed price'
+FROM installed_area a
+JOIN orders o ON o.id = a.id
+JOIN requests r ON r.id = o.request_id
+JOIN users u ON u.id = r.client_id
+JOIN quotes q ON q.id = o.quote_id
+WHERE a.area_sqft = (SELECT MAX(area_sqft) FROM installed_area)
+ORDER BY o.id;
