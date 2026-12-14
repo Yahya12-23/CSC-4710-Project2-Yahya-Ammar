@@ -4,15 +4,15 @@ Flooring Projects is a Node.js and MySQL website for managing flooring sales and
 
 ## Run locally
 
-Use Node.js 22 or newer and MySQL 8.x. XAMPP's MariaDB also supports the schema. Start the database before running the setup commands from the project directory.
+Use Node.js 22 or newer and MySQL 8.x. XAMPP's MariaDB also supports the schema. On macOS with XAMPP, open Manager, choose **Manage Servers**, and start **MySQL Database**. Run the setup commands from the project directory.
 
 ```sh
 npm ci
 mysql -h 127.0.0.1 -u root -p < db/schema.sql
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 ```
 
-Set `DB_USER` and `DB_PASSWORD` in `.env` to match your database login. For a local XAMPP installation with a blank root password, press Return at the MySQL prompt and leave `DB_PASSWORD` empty. If MySQL uses a different port, change `DB_PORT` and use the same port in the setup command. For a Unix socket connection, use `mysql --socket=/Applications/XAMPP/xamppfiles/var/mysql/mysql.sock -u root -p < db/schema.sql` and set `DB_SOCKET` in `.env` to that path.
+With XAMPP on macOS, use `/Applications/XAMPP/xamppfiles/bin/mysql` in place of `mysql` if the command is unavailable. Set `DB_USER` and `DB_PASSWORD` in `.env` to match your database login. For a local XAMPP installation with a blank root password, press Return at the MySQL prompt and leave `DB_PASSWORD` empty. If MySQL uses a different port, change `DB_PORT` and use the same port in the setup command. For a Unix socket connection, use `mysql --socket=/Applications/XAMPP/xamppfiles/var/mysql/mysql.sock -u root -p < db/schema.sql` and set `DB_SOCKET` in `.env` to that path.
 
 ```sh
 npm run db:seed
@@ -39,20 +39,27 @@ Anna's **Reports** page runs all ten queries directly from `sql.txt`. Select a m
 
 ## Project split
 
+We split the work 50/50. We worked together for about 15 hours total. About 10 hours last week went to planning and coding, and about 5 hours this week went to recording and gathering the final submission materials.
+
 | Partner | Work |
 | --- | --- |
-| Yahya | Client accounts, flooring catalog, requests and photos, quote history and negotiation, order creation, and reports 1–5 |
-| Ammar’s review branch | Installation progress and completion, billing and revisions, disputes, test-card payments, and reports 6–10 |
+| Yahya Alhawati | Client accounts, flooring catalog, requests and photos, quote history and negotiation, order creation, and reports 1–5 |
+| Ammar Deno | Installation progress and completion, billing and revisions, disputes, test-card payments, and reports 6–10 |
 
 The order details page reads `orders` and `order_material_usage`. Record installed square feet and actual material quantity per accepted quote room. Actual quantity uses the unit saved on `quote_materials`. Each accepted quote keeps its own product name, unit price, coverage, waste, and estimate. Report 5 uses the agreed price from that quote.
 
 Billing tables are in `db/schema.sql`. Each order can have one bill with consecutive versions and a history of events. `bills.created_at` records when the original bill was issued. Save the version ID with each payment and use `payments.paid_at` for payment timing. Revisions keep the original bill date for overdue and payment-time reports.
-
 
 ## Try installation and billing
 
 1. Sign in as Anna and open **Basement vinyl** from **Orders**. Start the installation and record its completion with the actual material used and the installed square footage.
 2. Issue a bill from the order. Sign in as Jordan and dispute it. Sign in as Anna to reply, then issue a revised bill with a credit reflected in the amount. Sign in as Jordan to pay the current version with the registered test card.
 3. In a fresh demo database, the **Problem Customers** report includes Drew and Taylor. Sign in as `drew@flooring.test` with the demo password and pay **Pantry tile** within seven days after it became overdue. Drew leaves the report and Taylor stays. Run this demo soon after seeding because the bill dates age with the database clock.
+
+## Database files
+
+- [`db/schema.sql`](db/schema.sql) creates the database and its 15 tables.
+- [`scripts/seed.js`](scripts/seed.js) adds demo accounts and sample records through `npm run db:seed`.
+- [`sql.txt`](sql.txt) contains the ten numbered dashboard queries.
 
 The expanded sample data is installed by the seed script on a new database. An existing database keeps its existing sample records.
