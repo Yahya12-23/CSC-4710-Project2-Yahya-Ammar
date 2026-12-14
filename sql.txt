@@ -29,16 +29,19 @@ HAVING COUNT(*) >= 3
 ORDER BY Requests DESC, Client, u.id;
 
 -- 3. This Month's Flooring Sales
-SELECT CONCAT(u.first_name, ' ', u.last_name) AS Client, r.title AS Project,
-       DATE(o.accepted_at) AS 'Accepted date', q.total_price AS 'Quoted amount',
-       q.installation_start AS 'Installation starts', q.installation_end AS 'Installation ends'
+SELECT CONCAT(u.first_name, ' ', u.last_name) AS Client,
+       r.title AS Project,
+       DATE(o.accepted_at) AS 'Accepted date',
+       q.total_price AS 'Quoted amount',
+       q.installation_start AS 'Installation starts',
+       q.installation_end AS 'Installation ends'
 FROM orders o
 JOIN requests r ON r.id = o.request_id
 JOIN users u ON u.id = r.client_id
 JOIN quotes q ON q.id = o.quote_id
-WHERE o.accepted_at >= ? AND o.accepted_at < DATE_ADD(?, INTERVAL 1 MONTH)
+WHERE o.accepted_at >= '2026-12-01'
+  AND o.accepted_at < '2027-01-01'
 ORDER BY o.accepted_at, o.id;
-
 -- 4. Registered but Inactive Clients
 SELECT CONCAT(u.first_name, ' ', u.last_name) AS Client, u.email AS Email,
        DATE(u.created_at) AS 'Registered date'
