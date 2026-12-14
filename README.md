@@ -39,7 +39,7 @@ Anna's **Reports** page runs all ten queries directly from `sql.txt`. Select a m
 
 ## Project split
 
-We split the work 50/50. We worked together for about 15 hours total. About 10 hours last week went to planning and coding, and about 5 hours this week went to recording and gathering the final submission materials.
+We split the work 50/50. We worked together for about 15 hours total. About 10 hours at week 1 12/06-12/12 and went to planning and coding, and about 5 hours 12/13-12/14 went to recording and gathering the final submission materials.
 
 | Partner | Work |
 | --- | --- |
