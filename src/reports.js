@@ -27,15 +27,20 @@ reports.get('/reports/:number', requireAnna, async (req, res) => {
   const selected = reportList.find(report => report.number === reportNumber);
   if (!selected) throw new HttpError(404, 'Report not found.');
   const params = [];
+  let statement = selected.sql;
   let month;
   if (selected.number === 3) {
     month = req.query.month ?? currentMonth();
     if (typeof month !== 'string' || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) || month === '9999-12') {
       invalid('Choose a valid month and year.');
     }
+    statement = statement.replace(
+      /WHERE o\.accepted_at >= '[^']+'\s+AND o\.accepted_at < '[^']+'/,
+      'WHERE o.accepted_at >= ? AND o.accepted_at < DATE_ADD(?, INTERVAL 1 MONTH)'
+    );
     const firstDay = month + '-01';
     params.push(firstDay, firstDay);
   }
-  const [rows, fields] = await db.execute(selected.sql, params);
+  const [rows, fields] = await db.execute(statement, params);
   show(req, res, selected.title, reportsPage(req, reportList, selected, month, rows, fields));
 });
